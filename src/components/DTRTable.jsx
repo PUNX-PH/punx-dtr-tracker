@@ -26,7 +26,7 @@ import { parseTime, toTime24, formatHHMM, parseTypedTime, formatClock, stepTime2
 // OT inside regular hours is refused, every OT session needs its own reason, and
 // anything already inside regular hours is flagged and left out of the count.
 // `submission` (optional): that period's submission. When it has attachments, links or
-// comments they are shown at the foot of the card, with the DTR they belong to.
+// comments they are shown at the top of the card, under the title, so a reviewer sees them first.
 // Every row also carries data-dtr-day so a reviewer can be scrolled to it.
 export default function DTRTable({ user, history, onRefresh, initialDate, periodEnd, canEdit = true, leaves = [], flaggedDays = null, otTotals = null, submission = null }) {
     const draftStorageKey = `dtr_draft_${user.id}`
@@ -892,7 +892,7 @@ export default function DTRTable({ user, history, onRefresh, initialDate, period
     return (
         <div className="bg-[var(--surface-1)] rounded-3xl border border-[var(--border)] md:overflow-hidden">
             {/* Header Metadata Area */}
-            <div className="p-4 sm:p-6 border-b border-[var(--border)] flex flex-col md:flex-row justify-between md:items-center gap-4">
+            <div className="p-4 sm:p-6 border-b border-[var(--border)] flex flex-col md:flex-row justify-between md:items-start gap-4">
                 <div>
                     <h3 className="text-lg sm:text-xl font-bold text-[var(--text-primary)] tracking-tight">DAILY TIME RECORD</h3>
                     <div className="flex flex-wrap md:flex-nowrap items-center gap-2 mt-1">
@@ -917,6 +917,9 @@ export default function DTRTable({ user, history, onRefresh, initialDate, period
                             ))}
                         </div>
                     )}
+
+                    {/* What they attached to this DTR: the first thing a reviewer sees */}
+                    <SubmissionAttachments sub={submission} ownerName={user.name} className="mt-3 max-w-2xl" />
                 </div>
 
                 <div className="flex flex-wrap md:flex-nowrap items-center gap-2">
@@ -1325,9 +1328,6 @@ export default function DTRTable({ user, history, onRefresh, initialDate, period
                 </table>
             </div>
             )}
-
-            {/* What they attached to this DTR, with the DTR */}
-            <SubmissionAttachments sub={submission} ownerName={user.name} className="m-3 sm:m-4" />
         </div>
     )
 }
