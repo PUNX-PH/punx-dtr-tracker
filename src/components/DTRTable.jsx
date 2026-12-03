@@ -6,6 +6,7 @@ import { formatDuration, otHoursFromLogs } from '../services/overtime'
 import { checkOTSession } from '../services/workday'
 import { HOLIDAY_TYPES } from '../services/holidays'
 import { useHolidays } from './useHolidays'
+import { SubmissionAttachments } from './AttachmentThumbs'
 import { parseTime, toTime24, formatHHMM, parseTypedTime, formatClock, stepTime24, formatTypedDigits } from '../services/time'
 
 // `leaves` is the person's leave/offset requests (any status — only approved
@@ -24,8 +25,10 @@ import { parseTime, toTime24, formatHHMM, parseTypedTime, formatClock, stepTime2
 // Overtime is only ever time outside 9:00 AM – 6:00 PM on a working day: saving
 // OT inside regular hours is refused, every OT session needs its own reason, and
 // anything already inside regular hours is flagged and left out of the count.
+// `submission` (optional): that period's submission. When it has attachments, links or
+// comments they are shown at the foot of the card, with the DTR they belong to.
 // Every row also carries data-dtr-day so a reviewer can be scrolled to it.
-export default function DTRTable({ user, history, onRefresh, initialDate, periodEnd, canEdit = true, leaves = [], flaggedDays = null, otTotals = null }) {
+export default function DTRTable({ user, history, onRefresh, initialDate, periodEnd, canEdit = true, leaves = [], flaggedDays = null, otTotals = null, submission = null }) {
     const draftStorageKey = `dtr_draft_${user.id}`
 
     // Reads a non-empty draft for `key`, or null. Read-only views (canEdit=false)
@@ -1322,6 +1325,9 @@ export default function DTRTable({ user, history, onRefresh, initialDate, period
                 </table>
             </div>
             )}
+
+            {/* What they attached to this DTR, with the DTR */}
+            <SubmissionAttachments sub={submission} ownerName={user.name} className="m-3 sm:m-4" />
         </div>
     )
 }

@@ -277,6 +277,7 @@ export default function CutoffsView() {
                                                                 onRefresh={() => refreshUserHistory(user.id)}
                                                                 initialDate={cutoff.startDate.toDate()}
                                                                 periodEnd={cutoff.endDate.toDate()}
+                                                                submission={submission}
                                                             />
                                                         )}
                                                     </div>

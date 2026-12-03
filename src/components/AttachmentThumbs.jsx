@@ -57,7 +57,7 @@ const ACCENT = {
 const extFor = (mime) => ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'application/pdf': 'pdf' }[mime] || 'png')
 
 /** The thumbnails a reviewer clicks to download. Photos preview; other files show as a named file. */
-export default function AttachmentThumbs({ sub, ownerName = 'employee', accent = 'green' }) {
+export default function AttachmentThumbs({ sub, ownerName = 'employee', accent = 'green', align = 'end' }) {
     const { items, error, loading } = useAttachments(sub)
     if (items.length === 0) return null
 
@@ -73,7 +73,7 @@ export default function AttachmentThumbs({ sub, ownerName = 'employee', accent =
 
     return (
         <>
-            <div className="flex flex-wrap gap-2 justify-start lg:justify-end max-w-full lg:max-w-sm">
+            <div className={`flex flex-wrap gap-2 ${align === 'start' ? 'justify-start' : 'justify-start lg:justify-end max-w-full lg:max-w-sm'}`}>
                 {items.map((it, idx) => (
                     <button
                         key={idx}
@@ -107,5 +107,56 @@ export default function AttachmentThumbs({ sub, ownerName = 'employee', accent =
             {loading && <p className="text-[10px] text-[var(--text-muted)] mt-1">Loading attachments…</p>}
             {error && <p role="alert" className="text-[10px] text-[var(--accent-red)] mt-1">{error}</p>}
         </>
+    )
+}
+
+/**
+ * Everything an employee attached to one submission — the files, the links, and the
+ * comments that go with them — as one block. Nothing at all when they attached nothing.
+ * Used where a submission is looked at in passing (the cutoff history); the review
+ * screens lay the same three things out around their own controls.
+ */
+export function SubmissionAttachments({ sub, ownerName, className = '' }) {
+    const { items } = useAttachments(sub)
+    if (!sub) return null
+    const links = sub.links || []
+    const comments = sub.attachmentComments || []
+    if (items.length === 0 && links.length === 0 && comments.length === 0 && !sub.attachmentComment) return null
+
+    return (
+        <div className={`p-3 bg-[var(--surface-2)] border border-[var(--border)] rounded-2xl space-y-3 ${className}`}>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Attachments</p>
+            <AttachmentThumbs sub={sub} ownerName={ownerName} accent="green" align="start" />
+            {links.length > 0 && (
+                <div className="flex flex-col gap-1">
+                    {links.map((link, idx) => (
+                        <a
+                            key={idx}
+                            href={link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-fit max-w-full text-xs text-[var(--accent-blue)] hover:text-[var(--accent-blue-hover)] underline break-all bg-[var(--surface-1)] p-2 rounded-lg border border-[var(--accent-blue)]/20"
+                        >
+                            {link}
+                        </a>
+                    ))}
+                </div>
+            )}
+            {(comments.length > 0 || sub.attachmentComment) && (
+                <div className="space-y-2">
+                    {comments.map((c, idx) => (
+                        <div key={idx} className="p-2.5 bg-[var(--surface-1)] rounded-lg border border-[var(--border-strong)]">
+                            <p className="text-[10px] text-[var(--text-muted)] mb-1">{c.fileCount} file(s)</p>
+                            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{c.comment}</p>
+                        </div>
+                    ))}
+                    {sub.attachmentComment && (
+                        <div className="p-2.5 bg-[var(--surface-1)] rounded-lg border border-[var(--border-strong)]">
+                            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{sub.attachmentComment}</p>
+                        </div>
+                    )}
+                </div>
+            )}
+        </div>
     )
 }
