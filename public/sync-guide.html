@@ -90,7 +90,6 @@
 
 <nav>
   <a href="#start">Start here</a>
-  <a href="#setup">Setup (owner)</a>
   <a href="#try">Try it</a>
   <a href="#examples">Code examples</a>
   <a href="#endpoints">Endpoints</a>
@@ -112,27 +111,6 @@
     <p><b>The key:</b> every data request must send it as a header — <code>Authorization: Bearer &lt;key&gt;</code>. Whoever set the API up gives it to you; it is not written here.</p>
     <p><b>Times:</b> days are <b>Asia/Manila</b> (UTC+08:00). Timestamps in the data are UTC, like <code>2026-11-11T01:02:03Z</code>.</p>
   </div>
-</section>
-
-<section id="setup">
-  <h2>Setup <span class="muted" style="font-size:16px">— once, by the project owner</span></h2>
-  <p>The API stays switched off until the private settings exist on the server. This is the only step that needs a person with access to Google Cloud and Vercel.</p>
-  <ol class="steps">
-    <li><b>Make a read-only login.</b> Google Cloud Console → project <code>punx-dtr</code> → <i>IAM &amp; Admin</i> → <i>Service Accounts</i> → <i>Create</i>. Give it only the role <b>Cloud Datastore Viewer</b> (read-only). Open it → <i>Keys</i> → <i>Add key</i> → <i>JSON</i>. A file downloads.</li>
-    <li><b>Add the settings in Vercel.</b> Project → <i>Settings</i> → <i>Environment Variables</i> (Production):
-      <div class="tbl" style="margin-top:8px"><table>
-        <tr><th>Name</th><th>Value</th></tr>
-        <tr><td><code>FIREBASE_SERVICE_ACCOUNT</code></td><td>The <b>whole</b> contents of the JSON file from step 1.</td></tr>
-        <tr><td><code>SYNC_API_KEYS</code></td><td>One entry per person or system, written <code>label:key</code> or <code>label:key:2027-06-30</code>, separated by commas. The label says who has it (letters, numbers, - and _). The optional date is the last day it works. Each key must be <b>at least 32 characters</b>. Make a key in PowerShell:
-          <div class="code"><button class="copy">Copy</button><pre>-join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) })</pre></div>
-          Example: <code>senior:&lt;key&gt;:2027-06-30,payroll:&lt;key&gt;</code></td></tr>
-        <tr><td><code>SYNC_API_KEY</code></td><td>The older single-key setting. It still works, under the label <code>default</code>. Prefer <code>SYNC_API_KEYS</code> so each person has their own key.</td></tr>
-      </table></div></li>
-    <li><b>Redeploy,</b> then reload this page. The status box at the top turns green.</li>
-    <li><b>Hand over the key privately</b> — a password manager or a direct message, never an email thread or a screenshot. Give each person their own key, so one can be removed without touching the others.</li>
-    <li><b>To cut someone off,</b> delete their entry from <code>SYNC_API_KEYS</code> and redeploy. <b>To change a key without a gap,</b> add the new one next to the old one with an end date on the old one, hand over the new key, and delete the old entry once it has ended.</li>
-  </ol>
-  <div class="callout warn"><b>Treat the key like a password.</b> It unlocks attendance records for the whole company. Don't put it in code that is committed to git, in a browser app, or in a chat.</div>
 </section>
 
 <section id="try">
@@ -273,16 +251,11 @@
     <tr><td>60 requests a minute per address.</td><td>More answers <code>429</code> with a <code>Retry-After</code> header saying how many seconds to wait.</td></tr>
     <tr><td>10 wrong keys lock an address out for 15 minutes.</td><td>Guessing a key is not practical. The lock applies to that address only.</td></tr>
     <tr><td>Unknown parameters are refused.</td><td>A typo answers <code>400</code> instead of quietly asking for something else.</td></tr>
-    <tr><td>Every request is logged.</td><td>Time, address, key label, what was asked for and the result. Never the key and never the data. The owner reads it under Vercel → <i>Logs</i>.</td></tr>
+    <tr><td>Every request is logged.</td><td>Time, address, key label, what was asked for and the result. Never the key and never the data.</td></tr>
     <tr><td>This page sends no company data.</td><td>It only describes the API, so it needs no key.</td></tr>
   </table></div>
-  <h3>If a key leaks</h3>
-  <ol class="steps">
-    <li>Delete that entry from <code>SYNC_API_KEYS</code> in Vercel and redeploy. It stops working straight away.</li>
-    <li>Check Vercel → <i>Logs</i> for requests under that label you don't recognise.</li>
-    <li>Give the person a new key under the same label.</li>
-  </ol>
-  <div class="callout warn"><b>For the owner:</b> the rate limit is counted per running copy of the server, so it is a brake and not a hard wall. For a hard ceiling add a rate-limit rule in Vercel → <i>Firewall</i> for paths starting <code>/api/sync</code>. And keep the service account on <b>Cloud Datastore Viewer</b> only — that is what makes the API read-only at Google's end too.</div>
+  <h3>If your key leaks or is lost</h3>
+  <p>Tell the project owner straight away. They switch that key off and give you a new one. Until then, don't use it.</p>
   <p class="muted">The data is people's attendance and names. Keep what you pull inside the company, store it securely, and pull only what you need.</p>
 </section>
 
@@ -293,11 +266,11 @@
     <tr><td><code>401</code> Missing key / not valid</td><td>The <code>Authorization: Bearer …</code> header is missing, mistyped, or the key was changed. Ask for the current one.</td></tr>
     <tr><td><code>401</code> key has expired</td><td>The key's end date has passed. Ask the owner for a new one.</td></tr>
     <tr><td><code>429</code> Too many requests</td><td>Slow down and wait the number of seconds in <code>Retry-After</code>. After many wrong keys the address is locked out for 15 minutes — check the key, then wait.</td></tr>
-    <tr><td><code>503</code> not set up yet</td><td>Setup isn't finished: <code>SYNC_API_KEYS</code> (or <code>SYNC_API_KEY</code>) is missing, has a key under 32 characters or a badly written entry, or <code>FIREBASE_SERVICE_ACCOUNT</code> is missing or malformed on the server. See <a href="#setup">Setup</a>. The message names which.</td></tr>
+    <tr><td><code>503</code> not set up yet</td><td>The server side isn't switched on or is set up wrongly. Nothing you did caused it — tell the project owner and include the message.</td></tr>
     <tr><td><code>400</code> with a reason</td><td>A missing, unknown or wrong parameter, or a key in the address — for example <code>cutoff</code> on submissions, or a date range over 31 days. The message says which.</td></tr>
     <tr><td><code>404</code> Unknown resource</td><td>The last part of the address isn't one of the five above.</td></tr>
     <tr><td><code>405</code></td><td>You used something other than <code>GET</code>.</td></tr>
-    <tr><td><code>502</code> database refused</td><td>The server's read-only login was rejected. The service account may have been deleted, or its role removed.</td></tr>
+    <tr><td><code>502</code> database refused</td><td>The server couldn't read the database. Tell the project owner and include the message.</td></tr>
     <tr><td>Empty <code>data</code> for logs</td><td>Nobody clocked in that range — or the dates are right but remember they are Manila days.</td></tr>
     <tr><td>Times look 8 hours off</td><td>Timestamps are UTC. Manila is UTC+8.</td></tr>
   </table></div>
@@ -325,7 +298,7 @@
     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
     .then(function (d) {
       if (d.configured) show('ok', 'The API is on and ready.', 'Send your key and start with /api/sync/cutoffs.')
-      else show('warn', 'The API is installed but not switched on yet.', 'The project owner still has to finish the Setup section below. Until then every data request answers 503.')
+      else show('warn', 'The API is installed but not switched on yet.', 'Data requests will fail with 503 until the project owner switches it on. Ask them, then reload this page.')
     })
     .catch(function () {
       show('bad', 'Could not reach the API.', hosted ? 'It may not be deployed yet, or the server is down.' : 'This page was opened from a file. Open it from the website to check live.')
