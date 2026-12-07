@@ -16,5 +16,9 @@ export default function handler(req, res) {
     // "configured" says only yes or no — never how many keys, whose, or what is missing.
     const keysOk = !parseKeys({ SYNC_API_KEYS: process.env.SYNC_API_KEYS, SYNC_API_KEY: process.env.SYNC_API_KEY }).error
     const configured = keysOk && parseServiceAccount(process.env.FIREBASE_SERVICE_ACCOUNT).ok
-    return res.status(200).json(describeApi(configured))
+    // TEMPORARY DIAGNOSTIC — to be removed. Shape only: lengths and counts, never values.
+    const raw = String(process.env.SYNC_API_KEYS || '')
+    const shape = { length: raw.length, colons: (raw.match(/:/g) || []).length, commas: (raw.match(/,/g) || []).length, spaces: (raw.match(/s/g) || []).length, quotes: (raw.match(/["']/g) || []).length, startsWithLabel: /^[A-Za-z0-9_-]+:/.test(raw) }
+    const seen = Object.keys(process.env).filter(n => /sync|firebase/i.test(n)).sort().map(n => n + ' (' + String(process.env[n] || '').length + ' chars)')
+    return res.status(200).json({ ...describeApi(configured), _debug: { shape, seen } })
 }
