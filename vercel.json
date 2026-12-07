@@ -2,7 +2,7 @@
     "installCommand": "rm -rf node_modules && npm install",
     "rewrites": [
         {
-            "source": "/(.*)",
+            "source": "/((?!api/).*)",
             "destination": "/index.html"
         }
     ]

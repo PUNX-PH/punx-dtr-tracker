@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PUNX DTR Sync API Guide</title>
+<style>
+  :root {
+    --bg: #fbfbfd; --card: #ffffff; --line: #e3e5ec; --text: #1b1d27; --muted: #606579;
+    --accent: #6d4aff; --accent-soft: #efeaff; --ok: #12834a; --ok-soft: #e4f6ec;
+    --warn: #a15c00; --warn-soft: #fff3dc; --bad: #b3261e; --bad-soft: #fde8e6;
+    --code-bg: #14151c; --code-text: #e8e9f1; --code-muted: #8b8fa5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1016; --card: #171923; --line: #2a2d3b; --text: #eceef6; --muted: #9a9fb5;
+      --accent: #9b83ff; --accent-soft: #241f45; --ok: #4cd08a; --ok-soft: #12291d;
+      --warn: #f0b24a; --warn-soft: #2e2410; --bad: #ff8a80; --bad-soft: #321614;
+      --code-bg: #0a0b10; --code-text: #e8e9f1; --code-muted: #7d8198;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; } /* the form's `display: grid` would otherwise win over the hidden attribute */
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 0 20px 80px; }
+  header { padding: 44px 0 20px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); padding: 4px 10px; border-radius: 999px; }
+  h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.15; margin: 14px 0 10px; }
+  .lead { color: var(--muted); font-size: 18px; margin: 0; max-width: 62ch; }
+  nav { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); margin: 0 -20px 8px; padding: 10px 20px; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  nav::-webkit-scrollbar { display: none; }
+  nav a { white-space: nowrap; color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 8px; }
+  nav a:hover { color: var(--text); background: var(--accent-soft); }
+  section { padding-top: 40px; }
+  h2 { font-size: 24px; margin: 0 0 6px; }
+  h3 { font-size: 17px; margin: 26px 0 8px; }
+  p { margin: 8px 0; }
+  .muted { color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 14px 0; }
+  .status { display: flex; gap: 14px; align-items: flex-start; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 7px; flex: none; background: var(--muted); }
+  .status.ok { background: var(--ok-soft); border-color: transparent; } .status.ok .dot { background: var(--ok); }
+  .status.warn { background: var(--warn-soft); border-color: transparent; } .status.warn .dot { background: var(--warn); }
+  .status.bad { background: var(--bad-soft); border-color: transparent; } .status.bad .dot { background: var(--bad); }
+  .status b { display: block; }
+  ol.steps { padding-left: 0; list-style: none; counter-reset: s; margin: 10px 0; }
+  ol.steps li { counter-increment: s; position: relative; padding: 0 0 14px 44px; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 14px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; background: var(--accent-soft); padding: 1px 6px; border-radius: 5px; }
+  .code { position: relative; background: var(--code-bg); border-radius: 12px; margin: 10px 0; }
+  .code pre { margin: 0; padding: 16px 18px; overflow-x: auto; color: var(--code-text); font: 13.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .code .lang { position: absolute; top: 8px; left: 14px; font-size: 11px; color: var(--code-muted); text-transform: uppercase; letter-spacing: .08em; }
+  .code .lang + pre { padding-top: 30px; }
+  .copy { position: absolute; top: 7px; right: 8px; border: 1px solid #343748; background: #1f2130; color: var(--code-text); border-radius: 7px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+  .copy:hover { background: #2a2d42; }
+  .tabs { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+  .tabs button { border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 8px; padding: 6px 14px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; margin: 10px 0; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  .tbl table { margin: 0; } .tbl tr:last-child td { border-bottom: 0; }
+  .ep { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 22px 0 4px; }
+  .get { font: 700 12px ui-monospace, monospace; background: var(--ok-soft); color: var(--ok); padding: 3px 9px; border-radius: 6px; }
+  .path { font: 600 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
+  .callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 10px 10px 0; margin: 14px 0; }
+  .callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+  form.try { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); align-items: end; }
+  label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  input, select { font: inherit; font-size: 15px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; width: 100%; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .btn { font: inherit; font-weight: 700; background: var(--accent); color: #fff; border: 0; border-radius: 9px; padding: 11px 18px; cursor: pointer; }
+  .btn:disabled { opacity: .6; cursor: wait; }
+  #out { max-height: 420px; overflow: auto; }
+  #meta { font-size: 14px; margin-top: 12px; }
+  footer { margin-top: 56px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <span class="tag">Read-only API</span>
+  <h1>PUNX DTR sync API</h1>
+  <p class="lead">One place to pull the company's DTR data — cutoffs, people, submissions and time entries — into another system. It can only <b>read</b>. It cannot change, add or delete anything.</p>
+</header>
+
+<nav>
+  <a href="#start">Start here</a>
+  <a href="#setup">Setup (owner)</a>
+  <a href="#try">Try it</a>
+  <a href="#examples">Code examples</a>
+  <a href="#endpoints">Endpoints</a>
+  <a href="#flow">How to sync</a>
+  <a href="#safety">Limits &amp; safety</a>
+  <a href="#help">Troubleshooting</a>
+</nav>
+
+<section id="start">
+  <h2>Start here</h2>
+
+  <div id="status" class="card status">
+    <span class="dot"></span>
+    <div><b>Checking the server…</b><span class="muted">Looking at whether the API has been switched on.</span></div>
+  </div>
+
+  <div class="card">
+    <p><b>The address:</b> <code class="base">https://dtr.punxai.online</code><code>/api/sync</code></p>
+    <p><b>The key:</b> every data request must send it as a header — <code>Authorization: Bearer &lt;key&gt;</code>. Whoever set the API up gives it to you; it is not written here.</p>
+    <p><b>Times:</b> days are <b>Asia/Manila</b> (UTC+08:00). Timestamps in the data are UTC, like <code>2026-11-11T01:02:03Z</code>.</p>
+  </div>
+</section>
+
+<section id="setup">
+  <h2>Setup <span class="muted" style="font-size:16px">— once, by the project owner</span></h2>
+  <p>The API stays switched off until two private settings exist on the server. This is the only step that needs a person with access to Google Cloud and Vercel.</p>
+  <ol class="steps">
+    <li><b>Make a read-only login.</b> Google Cloud Console → project <code>punx-dtr</code> → <i>IAM &amp; Admin</i> → <i>Service Accounts</i> → <i>Create</i>. Give it only the role <b>Cloud Datastore Viewer</b> (read-only). Open it → <i>Keys</i> → <i>Add key</i> → <i>JSON</i>. A file downloads.</li>
+    <li><b>Add two settings in Vercel.</b> Project → <i>Settings</i> → <i>Environment Variables</i> (Production):
+      <div class="tbl" style="margin-top:8px"><table>
+        <tr><th>Name</th><th>Value</th></tr>
+        <tr><td><code>FIREBASE_SERVICE_ACCOUNT</code></td><td>The <b>whole</b> contents of the JSON file from step 1.</td></tr>
+        <tr><td><code>SYNC_API_KEY</code></td><td>A long random password you make up. Make one in PowerShell:
+          <div class="code"><button class="copy">Copy</button><pre>-join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) })</pre></div></td></tr>
+      </table></div></li>
+    <li><b>Redeploy,</b> then reload this page. The status box at the top turns green.</li>
+    <li><b>Hand over the key privately</b> — a password manager or a direct message, never an email thread or a screenshot. To cut someone off, change <code>SYNC_API_KEY</code> and redeploy.</li>
+  </ol>
+  <div class="callout warn"><b>Treat the key like a password.</b> It unlocks attendance records for the whole company. Don't put it in code that is committed to git, in a browser app, or in a chat.</div>
+</section>
+
+<section id="try">
+  <h2>Try it</h2>
+  <p class="muted">Pick what you want, paste the key, press Send. The key goes only to this site's own <code>/api</code> and is not saved anywhere — close the tab and it is gone.</p>
+  <div class="card">
+    <form class="try" id="tryForm">
+      <label>What
+        <select id="resource">
+          <option value="cutoffs">cutoffs</option>
+          <option value="departments">departments</option>
+          <option value="users">users</option>
+          <option value="submissions">submissions</option>
+          <option value="logs">logs</option>
+        </select>
+      </label>
+      <label id="fCutoff" hidden>Cutoff id <input id="cutoff" placeholder="from /cutoffs" autocomplete="off"></label>
+      <label id="fFrom" hidden>From <input id="from" type="date"></label>
+      <label id="fTo" hidden>To <input id="to" type="date"></label>
+      <label id="fEmp" hidden>Employee id (optional) <input id="employeeId" placeholder="leave blank for everyone" autocomplete="off"></label>
+      <label>Key <input id="key" type="password" placeholder="paste the key" autocomplete="off"></label>
+      <button class="btn" id="send" type="submit">Send</button>
+    </form>
+    <div id="meta" class="muted">Nothing sent yet.</div>
+    <div class="code" id="outBox" hidden><button class="copy" data-target="out">Copy</button><pre id="out"></pre></div>
+  </div>
+</section>
+
+<section id="examples">
+  <h2>Code examples</h2>
+  <p class="muted">Replace <code>YOUR_KEY</code>. Each one fetches the list of cutoffs.</p>
+  <div class="tabs" id="langTabs" role="tablist">
+    <button role="tab" aria-selected="true" data-lang="curl">curl</button>
+    <button role="tab" aria-selected="false" data-lang="ps">PowerShell</button>
+    <button role="tab" aria-selected="false" data-lang="js">JavaScript</button>
+    <button role="tab" aria-selected="false" data-lang="py">Python</button>
+  </div>
+  <div class="code"><button class="copy" data-target="example">Copy</button><pre id="example"></pre></div>
+</section>
+
+<section id="endpoints">
+  <h2>Endpoints</h2>
+  <p>All are <code>GET</code>, all need the key header, and all answer with JSON shaped like this:</p>
+  <div class="code"><span class="lang">json</span><pre>{
+  "resource": "users",
+  "count": 2,
+  "truncated": false,
+  "generatedAt": "2026-12-07T02:15:00.000Z",
+  "data": [ ... ]
+}</pre></div>
+
+  <div class="ep"><span class="get">GET</span><span class="path">/api/sync/cutoffs</span></div>
+  <p>Every cutoff period, newest first. Use the <code>id</code> of one to ask for its submissions.</p>
+  <div class="tbl"><table>
+    <tr><th>Field</th><th>Meaning</th></tr>
+    <tr><td><code>id</code></td><td>The cutoff's id.</td></tr>
+    <tr><td><code>startDate</code>, <code>endDate</code></td><td>First and last day of the period.</td></tr>
+    <tr><td><code>submitBy</code></td><td>The deadline to send the DTR (may be <code>null</code> on old cutoffs).</td></tr>
+  </table></div>
+
+  <div class="ep"><span class="get">GET</span><span class="path">/api/sync/departments</span></div>
+  <p>Departments: <code>id</code>, <code>name</code>.</p>
+
+  <div class="ep"><span class="get">GET</span><span class="path">/api/sync/users</span><span class="muted">?includeRemoved=0</span></div>
+  <p>Everyone. Add <code>?includeRemoved=0</code> to leave out people who have left.</p>
+  <div class="tbl"><table>
+    <tr><th>Field</th><th>Meaning</th></tr>
+    <tr><td><code>id</code>, <code>name</code>, <code>email</code></td><td>Who they are.</td></tr>
+    <tr><td><code>role</code></td><td><code>employee</code>, <code>admin</code> or <code>super_admin</code>.</td></tr>
+    <tr><td><code>departmentId</code></td><td>Matches <code>/departments</code>. Empty if none.</td></tr>
+    <tr><td><code>position</code>, <code>employmentDate</code></td><td>Job title and start date (<code>YYYY-MM-DD</code>). Empty until HR fills them in.</td></tr>
+    <tr><td><code>assignedSeniorId</code></td><td>The senior who reviews their DTR.</td></tr>
+    <tr><td><code>isSenior</code>, <code>isManager</code>, <code>isDirector</code>, <code>removed</code></td><td>True / false flags.</td></tr>
+  </table></div>
+
+  <div class="ep"><span class="get">GET</span><span class="path">/api/sync/submissions</span><span class="muted">?cutoff=&lt;cutoffId&gt;</span></div>
+  <p>Who sent their DTR for that cutoff, and where it stands. <b><code>cutoff</code> is required.</b></p>
+  <div class="tbl"><table>
+    <tr><th>Field</th><th>Meaning</th></tr>
+    <tr><td><code>userId</code></td><td>Matches <code>/users</code>.</td></tr>
+    <tr><td><code>status</code></td><td><code>pending</code> / <code>pending_senior</code> (waiting), <code>approved</code>, <code>rejected</code> (sent back to redo).</td></tr>
+    <tr><td><code>submittedAt</code></td><td>When it was sent.</td></tr>
+    <tr><td><code>otHours</code>, <code>offsetEarned</code></td><td>Filled when it was approved: overtime hours counted, and the part that became offset.</td></tr>
+    <tr><td><code>links</code>, <code>attachmentCount</code></td><td>Links they added, and how many files they attached. <b>The files themselves are not sent.</b></td></tr>
+  </table></div>
+
+  <div class="ep"><span class="get">GET</span><span class="path">/api/sync/logs</span><span class="muted">?from=YYYY-MM-DD&amp;to=YYYY-MM-DD&amp;employeeId=&lt;id&gt;</span></div>
+  <p>Time entries in a date range. <b><code>from</code> and <code>to</code> are required</b>, at most <b>31 days</b> apart; <code>employeeId</code> is optional.</p>
+  <div class="tbl"><table>
+    <tr><th>Field</th><th>Meaning</th></tr>
+    <tr><td><code>employeeId</code></td><td>Matches <code>/users</code>.</td></tr>
+    <tr><td><code>type</code></td><td><code>IN</code> / <code>OUT</code> — regular time. <code>OT_IN</code> / <code>OT_OUT</code> — overtime.</td></tr>
+    <tr><td><code>timestamp</code></td><td>The moment, in UTC. Add 8 hours for Manila time.</td></tr>
+    <tr><td><code>session</code></td><td>Overtime only. A day can have several sessions; an <code>OT_IN</code> and <code>OT_OUT</code> with the same day and <code>session</code> belong together.</td></tr>
+    <tr><td><code>reason</code>, <code>otReason</code></td><td>The day's note, and the reason given for that overtime session.</td></tr>
+  </table></div>
+  <div class="callout">An overtime that runs past midnight is stored with its <code>OT_OUT</code> on the <b>same date</b> as the <code>OT_IN</code> but at an earlier clock time (6:00 PM in, 2:00 AM out). If the out is earlier than the in, it ended the next morning.</div>
+
+  <h3>Sample answer — <code>/api/sync/logs</code></h3>
+  <div class="code"><span class="lang">json</span><pre>{
+  "resource": "logs",
+  "count": 2,
+  "truncated": false,
+  "generatedAt": "2026-12-07T02:15:00.000Z",
+  "data": [
+    { "id": "a1B2", "employeeId": "u_juan", "type": "IN",
+      "timestamp": "2026-11-11T01:02:03Z", "session": null,
+      "reason": "", "otReason": null },
+    { "id": "c3D4", "employeeId": "u_juan", "type": "OT_IN",
+      "timestamp": "2026-11-11T10:00:00Z", "session": 0,
+      "reason": "", "otReason": "Month-end close" }
+  ]
+}</pre></div>
+</section>
+
+<section id="flow">
+  <h2>How a sync usually goes</h2>
+  <ol class="steps">
+    <li><b>Get the cutoffs</b> and choose the period you want.</li>
+    <li><b>Get the users and departments</b> once — they change rarely. Keep the <code>id</code>s; every other list points back to them.</li>
+    <li><b>Get that cutoff's submissions</b> to see who has sent, and which are approved.</li>
+    <li><b>Get the logs</b> for the cutoff's dates (<code>startDate</code> to <code>endDate</code>). A cutoff is about 15 days, so one call covers it.</li>
+    <li><b>Run it again whenever you like.</b> It only reads, so repeating it is always safe. Match records by <code>id</code> and replace, don't add.</li>
+  </ol>
+  <div class="callout">Entries can be edited while a DTR is still pending, and by an admin afterwards. Re-pull a period when you need it final — an <b>approved</b> submission is the sign that it is settled.</div>
+</section>
+
+<section id="safety">
+  <h2>Limits &amp; safety</h2>
+  <div class="tbl"><table>
+    <tr><th>Rule</th><th>Why</th></tr>
+    <tr><td>Read-only. <code>GET</code> only.</td><td>Nothing you send can change a record. Anything else answers <code>405</code>.</td></tr>
+    <tr><td>Logs: 31 days per call, up to 20,000 entries.</td><td>If a result is cut short, <code>truncated</code> is <code>true</code> — ask for a shorter range.</td></tr>
+    <tr><td>Only listed fields come back.</td><td>Attachment files, login ids and internal flags are never sent.</td></tr>
+    <tr><td>Not cached.</td><td>Every answer is fresh from the database.</td></tr>
+    <tr><td>This page sends no company data.</td><td>It only describes the API, so it needs no key.</td></tr>
+  </table></div>
+  <p class="muted">The data is people's attendance and names. Keep what you pull inside the company, store it securely, and pull only what you need.</p>
+</section>
+
+<section id="help">
+  <h2>Troubleshooting</h2>
+  <div class="tbl"><table>
+    <tr><th>You see</th><th>What it means</th></tr>
+    <tr><td><code>401</code> Missing key / not valid</td><td>The <code>Authorization: Bearer …</code> header is missing, mistyped, or the key was changed. Ask for the current one.</td></tr>
+    <tr><td><code>503</code> not set up yet</td><td>Setup isn't finished: <code>SYNC_API_KEY</code> or <code>FIREBASE_SERVICE_ACCOUNT</code> is missing or malformed on the server. See <a href="#setup">Setup</a>. The message names which.</td></tr>
+    <tr><td><code>400</code> with a reason</td><td>A missing or wrong parameter — for example <code>cutoff</code> on submissions, or a date range over 31 days. The message says which.</td></tr>
+    <tr><td><code>404</code> Unknown resource</td><td>The last part of the address isn't one of the five above.</td></tr>
+    <tr><td><code>405</code></td><td>You used something other than <code>GET</code>.</td></tr>
+    <tr><td><code>502</code> database refused</td><td>The server's read-only login was rejected. The service account may have been deleted, or its role removed.</td></tr>
+    <tr><td>Empty <code>data</code> for logs</td><td>Nobody clocked in that range — or the dates are right but remember they are Manila days.</td></tr>
+    <tr><td>Times look 8 hours off</td><td>Timestamps are UTC. Manila is UTC+8.</td></tr>
+  </table></div>
+</section>
+
+<footer>PUNX DTR · sync API · read-only. Questions about access or the key go to the project owner.</footer>
+</div>
+
+<script>
+(function () {
+  var hosted = /^https?:$/.test(location.protocol)
+  var BASE = hosted ? location.origin : 'https://dtr.punxai.online'
+
+  document.querySelectorAll('.base').forEach(function (n) { n.textContent = BASE })
+
+  // ---- is the server set up?
+  var box = document.getElementById('status')
+  function show(kind, title, text) {
+    box.className = 'card status ' + kind
+    box.innerHTML = '<span class="dot"></span><div><b></b><span class="muted"></span></div>'
+    box.querySelector('b').textContent = title
+    box.querySelector('.muted').textContent = text
+  }
+  fetch(BASE + '/api/sync', { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
+    .then(function (d) {
+      if (d.configured) show('ok', 'The API is on and ready.', 'Send your key and start with /api/sync/cutoffs.')
+      else show('warn', 'The API is installed but not switched on yet.', 'The project owner still has to finish the Setup section below. Until then every data request answers 503.')
+    })
+    .catch(function () {
+      show('bad', 'Could not reach the API.', hosted ? 'It may not be deployed yet, or the server is down.' : 'This page was opened from a file. Open it from the website to check live.')
+    })
+
+  // ---- code examples
+  var examples = {
+    curl: 'curl -H "Authorization: Bearer YOUR_KEY" \\\n     "' + BASE + '/api/sync/cutoffs"',
+    ps: '$h = @{ Authorization = "Bearer YOUR_KEY" }\nInvoke-RestMethod -Headers $h -Uri "' + BASE + '/api/sync/cutoffs"',
+    js: 'const res = await fetch("' + BASE + '/api/sync/cutoffs", {\n  headers: { Authorization: "Bearer YOUR_KEY" },\n})\nconst { data } = await res.json()\nconsole.log(data)',
+    py: 'import requests\n\nr = requests.get(\n    "' + BASE + '/api/sync/cutoffs",\n    headers={"Authorization": "Bearer YOUR_KEY"},\n    timeout=30,\n)\nr.raise_for_status()\nprint(r.json()["data"])',
+  }
+  var exampleEl = document.getElementById('example')
+  var tabs = document.querySelectorAll('#langTabs button')
+  function pick(lang) {
+    exampleEl.textContent = examples[lang]
+    tabs.forEach(function (t) { t.setAttribute('aria-selected', t.dataset.lang === lang ? 'true' : 'false') })
+  }
+  tabs.forEach(function (t) { t.addEventListener('click', function () { pick(t.dataset.lang) }) })
+  pick('curl')
+
+  // ---- copy buttons
+  document.querySelectorAll('.copy').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var pre = b.dataset.target ? document.getElementById(b.dataset.target) : b.parentElement.querySelector('pre')
+      navigator.clipboard.writeText(pre.textContent).then(function () {
+        var was = b.textContent; b.textContent = 'Copied'; setTimeout(function () { b.textContent = was }, 1400)
+      })
+    })
+  })
+
+  // ---- try it
+  var $ = function (id) { return document.getElementById(id) }
+  var fields = { submissions: ['fCutoff'], logs: ['fFrom', 'fTo', 'fEmp'] }
+  function syncFields() {
+    ;['fCutoff', 'fFrom', 'fTo', 'fEmp'].forEach(function (f) { $(f).hidden = true })
+    ;(fields[$('resource').value] || []).forEach(function (f) { $(f).hidden = false })
+  }
+  $('resource').addEventListener('change', syncFields); syncFields()
+
+  $('tryForm').addEventListener('submit', function (e) {
+    e.preventDefault()
+    var r = $('resource').value, qs = new URLSearchParams()
+    if (r === 'submissions' && $('cutoff').value.trim()) qs.set('cutoff', $('cutoff').value.trim())
+    if (r === 'logs') {
+      if ($('from').value) qs.set('from', $('from').value)
+      if ($('to').value) qs.set('to', $('to').value)
+      if ($('employeeId').value.trim()) qs.set('employeeId', $('employeeId').value.trim())
+    }
+    var url = BASE + '/api/sync/' + r + (qs.toString() ? '?' + qs : '')
+    var btn = $('send'), meta = $('meta'), out = $('out'), outBox = $('outBox')
+    btn.disabled = true; meta.textContent = 'Asking…'; outBox.hidden = true
+    fetch(url, { headers: { Authorization: 'Bearer ' + $('key').value.trim() }, cache: 'no-store' })
+      .then(function (res) { return res.json().catch(function () { return {} }).then(function (body) { return { res: res, body: body } }) })
+      .then(function (x) {
+        var ok = x.res.ok
+        meta.innerHTML = ''
+        var b = document.createElement('b'); b.textContent = x.res.status + (ok ? ' OK' : ' — ' + (x.body.error || 'error'))
+        b.style.color = ok ? 'var(--ok)' : 'var(--bad)'
+        meta.appendChild(b)
+        if (ok) meta.appendChild(document.createTextNode('  ·  ' + x.body.count + ' record' + (x.body.count === 1 ? '' : 's') + (x.body.truncated ? '  ·  cut short — ask for a shorter range' : '')))
+        out.textContent = JSON.stringify(x.body, null, 2); outBox.hidden = false
+      })
+      .catch(function () { meta.textContent = 'Could not reach the server.' })
+      .finally(function () { btn.disabled = false })
+  })
+})()
+</script>
+</body>
+</html>
