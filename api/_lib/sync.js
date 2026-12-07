@@ -4,9 +4,11 @@
 // database is handed in — so it is fully testable (tests/syncApi.test.mjs).
 //
 // READ ONLY, by design: nothing here can create, change or delete a record, and
-// the service account it runs as should itself be read-only (SYNC_API.md).
+// the service account it runs as should itself be read-only (the guide's Setup).
+//
+// The safety rules (keys, limits, parameters, audit) live in ./security.js.
 
-import crypto from 'node:crypto'
+import { parseKeys, matchKey, checkParams, auditEntry, RATE_PER_MINUTE, LOCKOUT_FAILURES, LOCKOUT_MINUTES } from './security.js'
 
 export const MAX_RANGE_DAYS = 31
 export const LOG_LIMIT = 20000
@@ -20,7 +22,7 @@ export function describeApi(configured) {
         name: 'PUNX DTR sync API',
         readOnly: true,
         configured,
-        auth: 'Send the key as a header:  Authorization: Bearer <SYNC_API_KEY>',
+        auth: 'Send the key as a header:  Authorization: Bearer <key>. Never in the web address.',
         timezone: 'Dates are days in Asia/Manila (UTC+08:00). Timestamps in the data are UTC ISO-8601.',
         endpoints: {
             'GET /api/sync/cutoffs': 'Every cutoff period, newest first: id, startDate, endDate, submitBy.',
@@ -29,18 +31,13 @@ export function describeApi(configured) {
             'GET /api/sync/submissions?cutoff=<cutoffId>': 'Who submitted that cutoff and where it stands (pending / approved / rejected), plus OT hours snapshot and attachment count. Attachment files are not included.',
             'GET /api/sync/logs?from=YYYY-MM-DD&to=YYYY-MM-DD[&employeeId=<id>]': `Time entries (IN, OUT, OT_IN, OT_OUT) in that range, at most ${MAX_RANGE_DAYS} days at a time.`,
         },
-        limits: { maxRangeDays: MAX_RANGE_DAYS, maxLogsPerCall: LOG_LIMIT },
+        limits: {
+            maxRangeDays: MAX_RANGE_DAYS,
+            maxLogsPerCall: LOG_LIMIT,
+            requestsPerMinute: RATE_PER_MINUTE,
+            lockout: `${LOCKOUT_FAILURES} wrong keys in ${LOCKOUT_MINUTES} minutes locks that address out for ${LOCKOUT_MINUTES} minutes.`,
+        },
     }
-}
-
-/** Checks the Bearer key. { ok } or { ok: false, status, message }. Compares in constant time. */
-export function checkAuth(authHeader, key) {
-    if (!key) return { ok: false, status: 503, message: 'The sync API is not set up yet: SYNC_API_KEY is missing on the server.' }
-    const given = /^Bearer\s+(.+)$/i.exec(authHeader || '')?.[1]
-    if (!given) return { ok: false, status: 401, message: 'Missing key. Send: Authorization: Bearer <SYNC_API_KEY>' }
-    const a = crypto.createHash('sha256').update(given).digest()
-    const b = crypto.createHash('sha256').update(key).digest()
-    return crypto.timingSafeEqual(a, b) ? { ok: true } : { ok: false, status: 401, message: 'That key is not valid.' }
 }
 
 const pick = (obj, keys) => Object.fromEntries(keys.map(k => [k, obj[k] ?? null]))
@@ -113,22 +110,58 @@ export function buildQuery(resource, query) {
 }
 
 /**
- * The whole request. Returns { status, body }.
- *   method, resource, query, authHeader   from the request
- *   env      { SYNC_API_KEY } (the service account is already inside `db`)
- *   getDb    () => { runQuery } | { error }   called only after the key checks out
+ * The whole request. Returns { status, body, headers? }. In this order, and the
+ * database is not touched until the last step:
+ *   1 only GET        2 request ceiling        3 lock-out check        4 the server has keys
+ *   5 no key in the address        6 the right, unexpired key        7 sensible parameters
+ *
+ *   method, resource, query, authHeader, ip   from the request
+ *   env      { SYNC_API_KEYS, SYNC_API_KEY }
+ *   getDb    () => { runQuery } | { error }   called only after every check has passed
+ *   limits   { rate, failures }  limiters from security.createLimiter (omit to skip limiting)
+ *   audit    (entry) => void     one entry per request; never contains a key or any data
  */
-export async function handleSync({ method, resource, query = {}, authHeader, env, getDb, now = () => new Date() }) {
-    if (method !== 'GET') return { status: 405, headers: { Allow: 'GET' }, body: { error: 'Read-only: only GET is allowed.' } }
+export async function handleSync({ method, resource, query = {}, authHeader, ip = 'unknown', env, getDb, limits = {}, audit = () => {}, now = () => new Date() }) {
+    const log = (status, extra = {}) => audit(auditEntry({ now: now(), ip, resource, query, status, ...extra }))
+    const reply = (status, body, headers) => ({ status, body, ...(headers ? { headers } : {}) })
 
-    const auth = checkAuth(authHeader, env.SYNC_API_KEY)
-    if (!auth.ok) return { status: auth.status, body: { error: auth.message } }
+    if (method !== 'GET') { log(405); return reply(405, { error: 'Read-only: only GET is allowed.' }, { Allow: 'GET' }) }
+
+    if (limits.rate) {
+        const r = limits.rate.hit(ip)
+        if (!r.allowed) { log(429, { note: 'rate limit' }); return reply(429, { error: `Too many requests. Wait ${r.retryAfter} seconds.` }, { 'Retry-After': String(r.retryAfter) }) }
+    }
+    if (limits.failures) {
+        const l = limits.failures.blocked(ip)
+        if (l.blocked) { log(429, { note: 'locked out' }); return reply(429, { error: `Too many wrong keys from this address. Try again in ${Math.ceil(l.retryAfter / 60)} minutes.` }, { 'Retry-After': String(l.retryAfter) }) }
+    }
+
+    const config = parseKeys(env)
+    if (config.error) { log(503, { note: 'not configured' }); return reply(503, { error: `The sync API is not set up yet. ${config.error}` }) }
+
+    const keyInUrl = checkParams(resource, query)
+    if (keyInUrl && /Never put the key/.test(keyInUrl.error)) { log(400, { note: 'key in address' }); return reply(400, { error: keyInUrl.error }) }
+
+    const given = /^Bearer\s+(.+)$/i.exec(authHeader || '')?.[1]
+    if (!given) {
+        if (limits.failures) limits.failures.hit(ip)
+        log(401, { note: 'no key' })
+        return reply(401, { error: 'Missing key. Send: Authorization: Bearer <key>' })
+    }
+    const who = matchKey(given, config.keys, now())
+    if (!who.ok) {
+        if (limits.failures) limits.failures.hit(ip)
+        log(401, { label: who.label || null, note: who.reason })
+        return reply(401, { error: who.reason === 'expired' ? `The key for "${who.label}" has expired. Ask for a new one.` : 'That key is not valid.' })
+    }
 
     const built = buildQuery(resource, query)
-    if (built.error) return { status: built.status || 400, body: { error: built.error } }
+    if (built.error && built.status === 404) { log(404, { label: who.label }); return reply(404, { error: built.error }) }
+    const bad = checkParams(resource, query) || (built.error ? { status: 400, error: built.error } : null)
+    if (bad) { log(bad.status, { label: who.label }); return reply(bad.status, { error: bad.error }) }
 
     const db = getDb()
-    if (db.error) return { status: 503, body: { error: db.error } }
+    if (db.error) { log(503, { label: who.label, note: 'database not configured' }); return reply(503, { error: db.error }) }
 
     try {
         let rows = await db.runQuery(built.structuredQuery)
@@ -139,10 +172,12 @@ export async function handleSync({ method, resource, query = {}, authHeader, env
         }
         if (resource === 'users' && String(query.includeRemoved) === '0') rows = rows.filter(r => r.removed !== true)
         const data = rows.map(SHAPES[resource])
-        return { status: 200, body: { resource, count: data.length, truncated, generatedAt: now().toISOString(), data } }
+        log(200, { label: who.label, count: data.length, note: truncated ? 'truncated' : null })
+        return reply(200, { resource, count: data.length, truncated, generatedAt: now().toISOString(), data })
     } catch (error) {
         // The reason is safe to show (it never contains a key); the details stay in the server log.
         console.error('sync api failure', error)
-        return { status: 502, body: { error: error.message || 'The database could not be read.' } }
+        log(502, { label: who.label, note: 'database error' })
+        return reply(502, { error: error.message || 'The database could not be read.' })
     }
 }

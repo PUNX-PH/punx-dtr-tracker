@@ -6,7 +6,7 @@ import {
   decodeValue, decodeDocument, parseServiceAccount, createDb,
 } from '../api/_lib/firestore.js'
 import {
-  checkAuth, parseRange, buildQuery, handleSync, describeApi, MAX_RANGE_DAYS, LOG_LIMIT,
+  parseRange, buildQuery, handleSync, describeApi, MAX_RANGE_DAYS, LOG_LIMIT,
 } from '../api/_lib/sync.js'
 
 let pass = 0, fail = 0
@@ -84,19 +84,6 @@ await it('an empty result is an empty list, and a refusal is an error without th
   await assert.rejects(() => badLogin.runQuery({}), /sign in to Google/)
 })
 
-console.log('\nthe key')
-await it('no key set on the server is a setup problem, not a login problem', () => assert.equal(checkAuth('Bearer x', '').status, 503))
-await it('no header, a wrong key and a malformed header are all 401', () => {
-  assert.equal(checkAuth(undefined, 'secret').status, 401)
-  assert.equal(checkAuth('Bearer wrong', 'secret').status, 401)
-  assert.equal(checkAuth('secret', 'secret').status, 401)
-  assert.equal(checkAuth('Basic secret', 'secret').status, 401)
-})
-await it('the right key passes, however Bearer is spelled', () => {
-  assert.equal(checkAuth('Bearer secret', 'secret').ok, true)
-  assert.equal(checkAuth('bearer   secret', 'secret').ok, true)
-})
-
 console.log('\nasking for logs')
 await it('a day range is read as Manila days', () => {
   const r = parseRange({ from: '2026-11-11', to: '2026-11-25' })
@@ -128,8 +115,9 @@ await it('each resource asks for exactly what it should, and only ever reads', (
 })
 
 console.log('\nthe whole request')
-const env = { SYNC_API_KEY: 'secret' }
-const ok = 'Bearer secret'
+const KEY = 'k'.repeat(40) // keys must be at least 32 characters
+const env = { SYNC_API_KEY: KEY }
+const ok = `Bearer ${KEY}`
 let dbCalls = 0
 const dbWith = (rows) => () => ({ runQuery: async () => { dbCalls++; return rows } })
 const call = (o) => handleSync({ method: 'GET', resource: 'users', query: {}, authHeader: ok, env, getDb: dbWith([]), ...o })
@@ -145,6 +133,7 @@ await it('nothing reaches the database before the key checks out', async () => {
   assert.equal((await call({ authHeader: undefined, getDb: spy })).status, 401)
   assert.equal((await call({ authHeader: 'Bearer nope', getDb: spy })).status, 401)
   assert.equal((await call({ env: { SYNC_API_KEY: '' }, getDb: spy })).status, 503)
+  assert.equal((await call({ env: { SYNC_API_KEY: 'short' }, getDb: spy })).status, 503) // a weak key is refused, not accepted
   assert.equal(touched.length, 0)
 })
 await it('a bad request is told why, and never reaches the database either', async () => {

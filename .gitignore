@@ -3,3 +3,15 @@ dist
 .env
 .env.local
 *.log
+
+# secrets: never commit these
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+serviceAccount*.json
+service-account*.json
+*-firebase-adminsdk-*.json
+.vercel
